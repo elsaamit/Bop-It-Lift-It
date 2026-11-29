@@ -5,10 +5,6 @@
 #define CONFIGURATIONS_H
 #include <Arduino.h>
 
-// AS OF 4:30 11/8:
-//    UPDATED TO be configured to the webapp code 
-//    still integrated the button for tare
-// need to still test
 
 //  Pins (ESP32-WROOM DevKit)  ---> UPDATED 10:54 AM, 11/9/26
 const int PIN_TARE   = 13;  // tare (reset axis) button --> IO13
@@ -36,9 +32,12 @@ const int MAX_MISSES = 3;
 // CONNECTION TO THE WEB APP: WIFI LINK
 // false = esp32 joins the existing network
 // true = esp32 makes its own wifi network/hotspot
+// iphone IP's: 192.168.56.1    OR   ** 172.20.10.2
 const bool WIFI_USE_AP = true;
-const char* const WIFI_SSID = "LiftIt-ESP32";
-const char* const WIFI_PASS = "JDliftit26"; //password has to be 8+ characters
+// const char* const WIFI_SSID = "Sira’s iPhone Pro";  // mobile(maximize compatability) OR mobile hotspot on laptop to configure to 
+const char* const WIFI_SSID = "Sira\xE2\x80\x99s iPhone Pro";
+const char* const WIFI_PASS = "LiftIt-HotSpot"; //password has to be 8+ characters
+const char* const WS_HOST = "172.20.10.2";  // hotspot ipaddress 
 const uint16_t WS_PORT = 8081;   // matches the port in websocket.js
 
 //  Shared types 
@@ -67,7 +66,7 @@ inline const char* curlPrompt(CurlType c) {
 inline const char* stateName(GameState s) {
   switch (s) {
     case ST_IDLE:       return "IDLE";
-    case ST_WAIT_START: return "WAIT_START";
+    case ST_WAIT_START: return "WAIT_START"; // duplicate? (look at integrated_sensors.ino to match web app structure)
     case ST_IN_REP:     return "IN_REP";
     case ST_FEEDBACK:   return "FEEDBACK";
     case ST_GAME_OVER:  return "GAME_OVER";
