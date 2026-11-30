@@ -1,37 +1,11 @@
 
 const WebSocket = require('ws')
 
-// const server = new WebSocket.Server({ port: 8081 })
 const server = new WebSocket.Server({ port: 8081, host: '0.0.0.0'}) // allows connection from any ipaddress (esp32)
 
 // returns who is connected to the server
 let esp32Socket = null  // esp32 connection, based at null
 const apps = new Set()
-
-let gameState = 'ST_IDLE'
-let score = 0
-let exerciseId = 0
-let currentExercise = null
-let resultTime = null
-let testResult = false
-
-const exercises = [
-  {
-    curl_type: 'bicep',
-    text: 'Bicep Curl',
-    time_limit: 5000
-  },
-  {
-    curl_type: 'hammer',
-    text: 'Hammer Curl',
-    time_limit: 5000
-  },
-  {
-    curl_type: 'preacher',
-    text: 'Preacher Curl',
-    time_limit: 5000
-  }
-]
 
 // send message to Vue
 function sendMessage(socket, message) {
@@ -172,7 +146,6 @@ server.on('connection', (socket) => {
         apps.delete(socket)
         socket.role = 'esp32'
         esp32Socket = socket
-        clearTimeout(resultTime) // stop fake game
         gameState = 'ST_IDLE'
         console.log('ESP32 connected')
         return
@@ -185,25 +158,14 @@ server.on('connection', (socket) => {
         }
       }
 
-      if (esp32Socket) {
-        sendMessage(esp32Socket, message)
-        return
+      if(socket.role === 'app'){
+        if (esp32Socket && esp32Socket.readyState === WebSocket.OPEN) {
+          sendMessage(esp32Socket, message)
+          return
+        } 
       }
+     
 
-      if(message.type === 'start_game'){
-        startGame(socket, message);
-      }
-      else if(message.type === 'stop_game'){
-        stopGame(socket, message);
-      }
-      else if(message.type === 'get_status'){
-        sendMessage(socket, {
-          type: 'status_update',
-          game_state: gameState,
-          score: score,
-          exercise: currentExercise
-        })
-      }
     } catch (error) {
       console.error('Invalid message', error)
     }
