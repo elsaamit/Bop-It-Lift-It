@@ -91,8 +91,6 @@ inline const char* stateName(GameState s) {
   return "UNKNOWN";
 }
 
-
-
 struct Vec3 { 
   float x, y, z; 
 };

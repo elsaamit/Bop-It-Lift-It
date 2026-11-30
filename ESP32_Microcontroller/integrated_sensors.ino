@@ -17,7 +17,7 @@ unsigned long imuFailedReads = 0;    // how many reads have failed (for debuggin
 
 //  sensor axis runs along the dumbbell handle: 0 = x, 1 = y, 2 = z.
 // hammer - vertical.
-const int HANDLE_AXIS = 2; // z
+const int HANDLE_AXIS = 0; // figure out hhow to make it z for hammer
 
 bool imuReadBytes(uint8_t reg, uint8_t* buf, uint8_t n) {
   Wire.beginTransmission(imuAddr);
@@ -176,15 +176,6 @@ void sendJson(JsonDocument& doc) {
   WebSockets.sendTXT(out);
   if (APP_DEBUG) { Serial.print("APP <-- "); Serial.println(out); }
 }
-
-// // Send to one app only (used for replies)
-// void sendJsonTo(uint8_t client, JsonDocument& doc) {
-//   doc["version"] = 1;
-//   String out;
-//   serializeJson(doc, out);
-//   WebSockets.sendTXT(client, out);
-//   if (APP_DEBUG) { Serial.print("APP <-- "); Serial.println(out); }
-// }
 
 // Reply to a start_game / stop_game request
 void sendMessageResult(const String& requestId, bool success, const char* message) {

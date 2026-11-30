@@ -62,17 +62,6 @@ String zeroStatusSent = ""; // last status sent ot the app
 unsigned long lastZeroSend = 0;
 String feedbackLine = "";
 
-// Socket Server Info
-// SocketServer();
-
-// void broadcastStatus(){
-  // for now serial, later send this to the app over WebSocket
-  // Serial.print("State: ");  Serial.print(stateName(state));
-  // Serial.print(" | Target: "); Serial.print(curlAction(target));
-  // Serial.print(" | Score: ");  Serial.print(score);
-  // Serial.print(" | Misses: "); Serial.println(misses);
-// };
-
 // Rep detection/counting/verification
 // when start is pressed in the app, the gravity direction is marked
 // during the curl we measure how far the dumbell has rotated from the start/tared values. One rep
