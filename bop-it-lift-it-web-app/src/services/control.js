@@ -31,7 +31,7 @@ function normalizeGameState(state){
         case 'ST_WAIT_START':
         case 'ST_IN_REP':
         case 'ST_FEEDBACK':
-            return 'playing'
+            return 'ST_PLAYING'
         
         //case 3: game over
         case 'ST_GAME_OVER':
@@ -74,7 +74,7 @@ export function handleMessage(message){
 
         //game is starting
         case 'game_started':                  
-            gameState.value = 'playing'
+            gameState.value = 'ST_PLAYING'
             score.value = 0
             finalScore.value = 0
             exercise.value = null
@@ -113,8 +113,8 @@ export function handleMessage(message){
             break
 
         //game has ended
-        case 'game_over':
-            gameState.value = 'game_over'
+        case 'ST_GAME_OVER':
+            gameState.value = 'ST_GAME_OVER'
             finalScore.value = message.final_score
             score.value = message.final_score
             exercise.value = null

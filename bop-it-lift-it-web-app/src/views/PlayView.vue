@@ -4,12 +4,12 @@
         <h1>LIFT IT! </h1>
       </header>
 
-        <section v-if="gameState === 'idle'" class="game-content">
+        <section v-if="gameState === 'ST_IDLE'" class="game-content">
           <button @click="startGame" class="play-button"> START </button>
         </section>
 
         
-        <section v-else-if="gameState === 'playing'" class="game-content">
+        <section v-else-if="gameState === 'ST_PLAYING'" class="game-content">
           <div class="score-content">
             <span class="score-label">SCORE</span>
             <span class="score-number">{{ score }}</span>
@@ -32,7 +32,7 @@
         <button @click="stopGame" class="play-button stop-button">STOP</button>
       </section>
 
-      <section v-else-if="gameState === 'game_over'">
+      <section v-else-if="gameState === 'ST_GAME_OVER'">
         <div class="game-over-content">
           <h2>GAME OVER</h2>
           <div class="final-score"> {{ finalScore }}</div>

@@ -1,7 +1,6 @@
 
 const WebSocket = require('ws')
 
-// const server = new WebSocket.Server({ port: 8081 })
 const server = new WebSocket.Server({ port: 8081, host: '0.0.0.0'}) // allows connection from any ipaddress (esp32)
 
 // returns who is connected to the server
