@@ -3,55 +3,140 @@
   Sensor + screen helpers for the Lift-It game.
   
 */
-
 #include "configurations.h"
 #include <Wire.h>
-#include <Adafruit_Sensor.h>
-#include <Adafruit_BNO055.h>
-#include <utility/imumaths.h>
-#include <Adafruit_GFX.h>
+#include <Adafruit_GFX.h> 
 #include <Adafruit_SSD1306.h>
 
-// BNO055
-Adafruit_BNO055 BNO28(55, 0x28, &Wire);
-Adafruit_BNO055 BNO29(55, 0x29, &Wire);
-Adafruit_BNO055* BNO = nullptr;
 
-// gravity value is near +/-9.8. That is your handle axis.
-const int HANDLE_AXIS = 0;
+//  BNO055 direct connection not using adafruit
 
-bool imuBegin() {
-  if (BNO28.begin())      BNO = &BNO28;
-  else if (BNO29.begin()) BNO = &BNO29;
-  else {
-    Serial.println("BNO055 not found! Check wiring.");
-    return false;
-  }
-  delay(1000);
-  BNO->setExtCrystalUse(true);   // change to false if readings act strangely
-  Serial.println("BNO055 ready.");
+uint8_t imuAddr = 0;                 // 0x29, imuBegin()
+Vec3 lastGravity = { 0, 0, 0 };      // last good gravity reading
+unsigned long imuFailedReads = 0;    // how many reads have failed (for debugging)
+
+//  sensor axis runs along the dumbbell handle: 0 = x, 1 = y, 2 = z.
+// hammer - vertical.
+const int HANDLE_AXIS = 2; // z
+
+bool imuReadBytes(uint8_t reg, uint8_t* buf, uint8_t n) {
+  Wire.beginTransmission(imuAddr);
+  Wire.write(reg);
+  if (Wire.endTransmission() != 0) return false;
+  if (Wire.requestFrom(imuAddr, n) != n) return false;
+  for (int i = 0; i < n; i++) buf[i] = Wire.read();
   return true;
 }
 
-Vec3 imuGravity() {
-  if (!BNO) return { 0, 0, 0 };
-  imu::Vector<3> g = BNO->getVector(Adafruit_BNO055::VECTOR_GRAVITY);
-  return { (float)g.x(), (float)g.y(), (float)g.z() };
+bool imuWriteByte(uint8_t reg, uint8_t value) {
+  Wire.beginTransmission(imuAddr);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
 }
 
+// Frees the I2C bus if the sensor was left holding SDA low (e.g. after an upload/reset).
+// Call BEFORE Wire.begin().
+void i2cBusRecover() {
+  pinMode(PIN_SDA, INPUT_PULLUP);
+  pinMode(PIN_SCL, OUTPUT);
+  for (int i = 0; i < 9 && digitalRead(PIN_SDA) == LOW; i++) {
+    digitalWrite(PIN_SCL, LOW);  delayMicroseconds(5);
+    digitalWrite(PIN_SCL, HIGH); delayMicroseconds(5);
+  }
+  pinMode(PIN_SDA, OUTPUT);
+  digitalWrite(PIN_SDA, LOW);  delayMicroseconds(5);
+  digitalWrite(PIN_SCL, HIGH); delayMicroseconds(5);
+  digitalWrite(PIN_SDA, HIGH); delayMicroseconds(5);
+  pinMode(PIN_SDA, INPUT);
+  pinMode(PIN_SCL, INPUT);
+}
+
+bool imuBegin() {
+  // find the sensor at 0x29
+  uint8_t id = 0;
+  const uint8_t addrs[] = { 0x29, 0x28 };
+  for (int attempt = 0; attempt < 5 && id != 0xA0; attempt++) {
+    for (uint8_t a : addrs) {
+      imuAddr = a;
+      if (imuReadBytes(0x00, &id, 1) && id == 0xA0) break;
+      id = 0;
+    }
+    if (id != 0xA0) delay(200);
+  }
+  if (id != 0xA0) {
+    Serial.println("BNO055 not found! Check wiring.");
+    return false;
+  }
+
+  //
+  bool ok = imuWriteByte(0x3D, 0x00);   // config mode first
+  delay(25);
+  ok = ok && imuWriteByte(0x3D, 0x0C);  //  fusion mode
+  delay(50);
+  if (!ok) {
+    Serial.println("BNO055 found but couldn't start fusion mode (connection dropped)");
+    return false;
+  }
+
+  // wait up to 3 s for gravity to be ready (-9.8)
+  unsigned long t0 = millis();
+  while (millis() - t0 < 3000) {
+    if (mag(imuGravity()) > 9.0f) break;
+    delay(50);
+  }
+
+  Serial.print("BNO055 ready at 0x");
+  Serial.println(imuAddr, HEX);
+  return true;
+}
+
+// Gravity direction in m/s^2. If a read fails, the last good value is kept
+// 
+Vec3 imuGravity() {
+  uint8_t b[6];
+  if (!imuReadBytes(0x2E, b, 6)) {   // gravity data registers
+    imuFailedReads++;
+    return lastGravity;
+  }
+  Vec3 g = {
+    (int16_t)(b[0] | (b[1] << 8)) / 100.0f,
+    (int16_t)(b[2] | (b[3] << 8)) / 100.0f,
+    (int16_t)(b[4] | (b[5] << 8)) / 100.0f
+  };
+  if (mag(g) > 0.5f) lastGravity = g;   // ignore all-zero readings
+  return lastGravity;
+}
+
+// 0 = handle horizontal, 1 = handle vertical.
+// Uses the most recent gravity reading
 float imuHandleRatio() {
-  Vec3 g = imuGravity();
+  Vec3 g = lastGravity;
   float m = mag(g);
   if (m < 0.1f) return 0;
   float along = (HANDLE_AXIS == 0) ? g.x : (HANDLE_AXIS == 1) ? g.y : g.z;
   return fabs(along) / m;
 }
 
+//  touch sensors 
 
-// Touch modules (preacher: HIGH when touched)
+bool touch1On() { return digitalRead(PIN_TOUCH)  == (TOUCH_ACTIVE_HIGH ? HIGH : LOW); }
+bool touch2On() { return digitalRead(PIN_TOUCH2) == (TOUCH_ACTIVE_HIGH ? HIGH : LOW); }
 
 bool bothHandsOn() {
-  return digitalRead(PIN_TOUCH) == HIGH && digitalRead(PIN_TOUCH2) == HIGH;
+  return touch1On() && touch2On();
+}
+
+// Exact grip needed to ZERO: bicep/hammer = sensor 1 only, preacher = both
+bool gripReady(CurlType c) {
+  if (c == CURL_PREACHER) return touch1On() && touch2On();
+  return touch1On() && !touch2On();
+}
+
+// Grip that must stay held DURING the rep: sensor 1 always, sensor 2 too for preacher
+bool gripHeld(CurlType c) {
+  if (c == CURL_PREACHER) return touch1On() && touch2On();
+  return touch1On();
 }
 
 // Sounds (Josh's voice??)
@@ -129,12 +214,14 @@ void sendExerciseUpdate() {
   sendJson(doc);
 }
 
-void sendUserResult(bool success, unsigned long responseTime) {
+void sendUserResult(bool success, unsigned long responseTime, const char* reason, CurlType detected) {
   JsonDocument doc;
   doc["type"] = "user_result";
   doc["exercise_id"] = roundNum;
   doc["success"] = success;
-  doc["response_time"] = responseTime;   // milliseconds
+  doc["response_time"] = responseTime;      // milliseconds
+  doc["reason"] = reason;                   // "correct", "wrong_curl", "timeout", "grip_released"
+  doc["detected"] = curlAction(detected);   // which curl the ESP32 saw - "none" if no rep
   sendJson(doc);
 }
 
@@ -144,6 +231,46 @@ void sendScoreUpdate() {
   doc["score"] = score;
   sendJson(doc);
 }
+
+void sendZeroStatus(const char* status, float progress) {
+  JsonDocument doc;
+  doc["type"] = "zero_status";
+  doc["exercise_id"] = roundNum;
+  doc["status"] = status;      // "wrong_orientation" or "holding"
+  doc["required_orientation"] = requiredOrientation(target);
+  doc["progress"] = progress;    // 0-1
+  sendJson(doc);
+}
+
+void sendZeroVerified() {
+  JsonDocument doc;
+  doc["type"] = "zero_verified";
+  doc["exercise_id"] = roundNum;
+  doc["required_orientation"] = requiredOrientation(target);
+  sendJson(doc);
+}
+
+void sendRepProgress() {
+  JsonDocument doc;
+  doc["type"] = "rep_progress";
+  doc["exercise_id"] = roundNum;
+  doc["angle"] = (int)rep.angle;      // degrees from the zeroed position
+  doc["max_angle"] = (int)rep.maxAngle;   // highest angle so far this rep
+  doc["reached_top"] = rep.reachTop;        // true once past TOP_ANGLE_DEG
+  doc["top_angle"] = (int)TOP_ANGLE_DEG;  // angle needed to count as the top
+  doc["grip_ok"] = gripHeld(target);      // still holding the right sensor(s)
+  sendJson(doc);
+}
+
+// Sent once, the moment the curl passes TOP_ANGLE_DEG
+void sendRepTopReached() {
+  JsonDocument doc;
+  doc["type"] = "rep_top_reached";
+  doc["exercise_id"] = roundNum;
+  doc["angle"] = (int)rep.angle;
+  sendJson(doc);
+}
+
 
 void sendGameOver(const char* reason) {
   JsonDocument doc;
@@ -261,29 +388,7 @@ void appBegin() {
   WebSockets.setReconnectInterval(200); // retry every 2 seconds if the server isnt up
   Serial.print("Server: ");
   Serial.println(appAddress());
-
-  // if (WIFI_USE_AP) {
-  //   Serial.println("Setting Wi-Fi mode: "); Serial.flush();
-  //   WiFi.mode(WIFI_AP);
-  //   Serial.println("Starting hotspot..."); Serial.flush();
-  //   bool ok = WiFi.softAP(WIFI_SSID, WIFI_PASS);
-  //   Serial.println("Hotspot started: "); Serial.println(ok ? "yes" : "NO!");
-  //   WiFi.softAP(WIFI_SSID, WIFI_PASS);
-  // } else {
-  //   WiFi.mode(WIFI_STA);
-  //   WiFi.begin(WIFI_SSID, WIFI_PASS);
-  //   unsigned long t0 = millis();
-  //   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
-  //     delay(250);
-  //   }
-  // }
-  // WebSockets.begin();
-  // Serial.println("Websocket server started"); Serial.flush();
-  // WebSockets.onEvent(onWsEvent);
-  // Serial.print("App URL: ");
-  // Serial.println(appAddress());
 }
-
 void appLoop() {
   WebSockets.loop();
 }
