@@ -30,15 +30,22 @@ const unsigned long DRAW_MS         =  30; //  refresh rate
 const int MAX_MISSES = 3;
 
 // CONNECTION TO THE WEB APP: WIFI LINK
-// false = esp32 joins the existing network
-// true = esp32 makes its own wifi network/hotspot
-// iphone IP's: 192.168.56.1    OR   ** 172.20.10.2
-const bool WIFI_USE_AP = true;
+
 // const char* const WIFI_SSID = "Sira’s iPhone Pro";  // mobile(maximize compatability) OR mobile hotspot on laptop to configure to 
 const char* const WIFI_SSID = "Sira\xE2\x80\x99s iPhone Pro";
 const char* const WIFI_PASS = "LiftIt-HotSpot"; //password has to be 8+ characters
-const char* const WS_HOST = "172.20.10.2";  // hotspot ipaddress 
+const char* const WS_HOST = "172.20.10.3";  // hotspot ipaddress 
 const uint16_t WS_PORT = 8081;   // matches the port in websocket.js
+
+// Zero - Out the dumbell functions
+const float ZERO_HORIZONTAL_MAX = 0.35;   // handle is horizontal (at or below this)
+const float ZERO_VERTICAL_MIN = 0.75;  // handle needs to be at orabove this vertically
+const float ZERO_STILL_DEGREE = 4.0;  // allows wobble while holding, not perfect
+const unsigned long ZERO_STILL_MS = 1000;  // hold still for this long to tare the axis
+
+// bicep & hammer: hold touch sensor 1 only | preacher: hold both sensors
+const bool TOUCH_ACTIVE_HIGH = true;          //read HIGH when touched
+const unsigned long GRIP_RELEASE_MS = 500;    // letting go longer than this during a rep = miss
 
 //  Shared types 
 enum CurlType  { CURL_NONE, CURL_BICEP, CURL_HAMMER, CURL_PREACHER };
@@ -58,9 +65,19 @@ inline const char* curlPrompt(CurlType c) {
   switch (c) {
     case CURL_BICEP:    return "Bicep curl!";
     case CURL_HAMMER:   return "Hammer curl!";
-    case CURL_PREACHER: return "Double curl!";
+    case CURL_PREACHER: return "Preacher curl!";
     default:            return "";
   }
+}
+// future note: only zero out in the first move?
+// starting position of each curl must be zeroed
+inline const char* requiredOrientation(CurlType c) {
+  return (c == CURL_HAMMER) ? "vertical" : "horizontal";
+}
+
+// which grip each curl needs ("one" = sensor 1 only, "both" = sensors 1 and 2)
+inline const char* requiredGrip(CurlType c) {
+  return (c == CURL_PREACHER) ? "both" : "one";
 }
 
 inline const char* stateName(GameState s) {
