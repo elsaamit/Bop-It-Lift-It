@@ -2,14 +2,15 @@
     <main class="game-page">
       <header class="game-header"> 
         <h1>LIFT IT! </h1>
-      </header>
+        <p class="connection">{{ connectionStatus === 'connected' ? 'Connected' : 'Connecting...' }}</p>
+          </header>
 
         <section v-if="gameState === 'idle'" class="game-content">
           <button @click="startGame" class="play-button"> START </button>
         </section>
-
+           
         
-        <section v-else-if="gameState === 'playing'" class="game-content">
+          <section v-else-if="gameState === 'playing'" class="game-content">
           <div class="score-content">
             <span class="score-label">SCORE</span>
             <span class="score-number">{{ score }}</span>
@@ -25,14 +26,29 @@
 
           <div v-if="lastUserResult" class="result-message">
             <p v-if="lastUserResult.success" class="success">NICE!</p>
-            <p v-else class="fail">TRY AGAIN!</p>
+            <p v-else class="fail">{{ failText }}</p>
           </div>
-        </div>
+          </div>
 
-        <button @click="stopGame" class="play-button stop-button">STOP</button>
-      </section>
+          <!-- zeroing status: red = wrong, yellow = holding, green = zeroed -->
+          <div v-if="exercise" :class="['zero-box', 'zero-${orientationState}']">
+            <div class="handle-guide">
+              <div :class="['handle-bar', requiredOrientation == 'vertical' ? 'bar-vertical' : 'bar-horizontal']"></div>
+                <p v-if="repProgress && repProgress.gripOk === false" class="fail">Keep holding the grip!</p>
+              </div>
 
-      <section v-else-if="gameState === 'game_over'">
+              <p class="zero-title">{{ zeroMessage.title }}</p>
+              <p class="zero-detail">{{ zeroMessage.detail }}</p>
+
+              <div v-if="!zeroVerified" class="zero-progress">
+                <div class="zero-progress-fill" :style="{ width: holdPercent + '%' }"></div>
+                </div>
+              </div>
+
+            <button @click="stopGame" class="stop-button">STOP</button>
+          </section>
+
+      <section v-else-if="gameState === 'game_over'" class="game-content">
         <div class="game-over-content">
           <h2>GAME OVER</h2>
           <div class="final-score"> {{ finalScore }}</div>
@@ -52,16 +68,21 @@
     exercise,
     finalScore,
     lastUserResult,
+    zeroStatus,
+    zeroVerified,
+    repProgress
   } from '@/services/control'
 
   import {
     connect,
     disconnect,
+    connectionStatus,
     startGame,
     stopGame,
   } from '@/services/websocket'
 
   import {onMounted, onUnmounted} from 'vue'
+  import { computed } from 'vue'
 
   onMounted(() => {
     connect()
@@ -70,8 +91,60 @@
   onUnmounted(()=> {
     disconnect()
   })
-  
 
+  // 'waiting' | 'wrong' | 'holding' | 'ok'
+  const orientationState = computed(() => {
+    if (zeroVerified.value) return 'ok'
+    if (!zeroStatus.value) return 'waiting'
+    const s = zeroStatus.value.status
+    return (s === 'wrong_grip' || s === 'wrong_orientation') ? 'wrong' : 'holding'
+  })
+
+  // which way the handle should point for this exercise
+  const requiredOrientation = computed(() =>
+    zeroStatus.value?.requiredOrientation ||
+    (exercise.value?.curlType === 'hammer' ? 'vertical' : 'horizontal')
+  )
+
+  const holdPercent = computed(() => Math.round((zeroStatus.value?.progress || 0) * 100))
+
+  const failText = computed(() => {
+    switch (lastUserResult.value?.reason) {
+      case 'grip_released': return 'KEEP HOLDING THE GRIP!'
+      case 'timeout':       return 'TOO SLOW!'
+      case 'wrong_curl':    return `WRONG CURL (${lastUserResult.value.detected})`
+      default:              return 'TRY AGAIN!'
+    }
+  })
+
+  const zeroMessage = computed(() => {
+    const dir = requiredOrientation.value
+    switch (orientationState.value) {
+      // case 'wrong':
+        // return { title: 'Wrong position', detail: `Turn the handle ${dir}` }
+      case 'wrong':
+        if (zeroStatus.value?.status === 'wrong_grip') {
+          return zeroStatus.value.requiredGrip === 'both'
+            ? { title: 'Grip both sensors', detail: 'Hold BOTH sensors' }
+            : { title: 'One-hand grip', detail: 'Hold sensor 1' }
+        }
+        return { title: 'Wrong position', detail: `Turn the handle ${dir}` }
+      case 'holding':
+        return holdPercent.value > 0
+          ? { title: 'Hold still...', detail: `Keep the handle ${dir} (${holdPercent.value}%)` }
+          : { title: 'Good position', detail: 'Now hold still' }
+      case 'ok':
+        return { title: 'Zeroed!', detail: 'Start your curl!' }
+      default:
+        return { title: 'Get ready', detail: `Hold the dumbbell with the handle ${dir}` }
+  }
+})
+</script>
+<script>
+
+export default {
+  name: 'PlayView'
+}
 </script>
 
 <style>
@@ -238,5 +311,51 @@
   .game-content h2 {
     font-size: 24px;
   }
+
+.zero-box {
+  border: 3px solid #999;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 16px auto;
+  max-width: 360px;
+  text-align: center;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.zero-waiting { border-color: #999;    background: #f2f2f2; }
+.zero-wrong   { border-color: #d93025; background: #fde7e6; }
+.zero-holding { border-color: #f2a900; background: #fff6d9; }
+.zero-ok      { border-color: #1e8e3e; background: #e6f4ea; }
+
+.zero-title  { font-size: 1.4rem; font-weight: bold; margin: 8px 0 4px; }
+.zero-detail { margin: 0 0 12px; }
+
+/* dumbbell handle picture */
+.handle-guide {
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.handle-bar {
+  background: #333;
+  border-radius: 6px;
+  transition: all 0.3s;
+}
+.bar-horizontal { width: 70px; height: 12px; }
+.bar-vertical   { width: 12px; height: 70px; }
+
+/* hold progress bar */
+.zero-progress {
+  height: 10px;
+  background: #ddd;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.zero-progress-fill {
+  height: 100%;
+  background: #1e8e3e;
+  transition: width 0.2s;
+}
+
 }
 </style>
