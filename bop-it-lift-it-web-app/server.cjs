@@ -63,6 +63,9 @@ function sendExercise(socket){
     type: 'exercise_update',
     ...currentExercise
   })
+  const orientation = currentExercise.curl_type === 'hammer' ? 'vertical' : 'horizontal'
+  sendMessage(socket, { type: 'zero_status', exercise_id: exerciseId, status: 'holding', required_orientation: orientation, progress: 0.5 })
+  setTimeout(() => sendMessage(socket, { type: 'zero_verified', exercise_id: exerciseId, required_orientation: orientation}), 1000)
 
   //test user result
   resultTime = setTimeout(() => {

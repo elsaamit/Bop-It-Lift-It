@@ -13,7 +13,7 @@ This file is the main execution of the Lift-It Game
   - it will be wirelessly integrated with an App to display the instructions.
 
 Components:
-1. ES32-WROOM  
+1. ES32-s3  
 2. BNO055 9-axis accelerometer
 3. # of capactative touch sensors
 
@@ -56,6 +56,10 @@ unsigned long stateEnteredAt = 0;
 unsigned long lastDraw = 0;
 bool appStartRequested = false;         // set when the app's Start button is pressed
 bool appEndRequested = false;
+unsigned long zeroHoldStart = 0; // 0 = not holding the start position
+Vec3 zeroHoldRefG = {0, 0, 0}; // gravity reading when holding handle
+String zeroStatusSent = ""; // last status sent ot the app
+unsigned long lastZeroSend = 0;
 String feedbackLine = "";
 
 // Socket Server Info
@@ -80,6 +84,7 @@ struct Rep {
   float angle = 0, maxAngle = 0, maxHandle = 0;
   int samples = 0, twoHandSamples = 0;
   bool reachTop = false;
+  unsigned long gripLostAt = 0;   // when the grip was let go (0 = holding)
 };
 Rep rep;
 
@@ -102,15 +107,20 @@ CurlType completedRep(){
 
 // curl_none when rep is in progress, or the detected type when movement is finished
 CurlType updateRep(){
-  rep.angle = angleDeg(imuGravity(), rep.startG);
+  rep.angle = angleDeg(imuGravity(), rep.startG);  // should this compare to the imu-z direction > 
   rep.maxAngle = fmaxf(rep.maxAngle, rep.angle);
   rep.maxHandle = fmaxf(rep.maxHandle, imuHandleRatio());
   rep.samples++;
   if (bothHandsOn()) {
     rep.twoHandSamples++;
   }
-  if (rep.angle > TOP_ANGLE_DEG){
+  // passed the top of the curl (happens once per rep)
+  if (rep.angle > TOP_ANGLE_DEG && !rep.reachTop){
     rep.reachTop = true;
+    Serial.print("TOP REACHED at ");
+    Serial.print(rep.angle, 0);
+    Serial.println(" ** now lower it back down");
+    sendRepTopReached();
   }
   if (rep.reachTop && rep.angle < BOTTOM_ANGLE_DEG){
     return completedRep();
@@ -139,6 +149,14 @@ void resetGame() {
   setState(ST_IDLE);
 }
 
+// when the dumbell is in the right orientation the curls will start
+bool inStartOrientation(CurlType c, float handleRatio) {
+  if (c == CURL_HAMMER) {
+    return handleRatio >= ZERO_VERTICAL_MIN;
+  }
+    return handleRatio <= ZERO_HORIZONTAL_MAX;
+}
+
 void nextMove() {
   roundNum++;
   CurlType previous = target;
@@ -147,6 +165,8 @@ void nextMove() {
   } while (target == previous);   // eliminate same move twice in a row
   lastDetected = CURL_NONE;
   // toneCue();   -- used for proceeding to next move
+  zeroHoldStart = 0; // reset the zeroing hold timer
+  zeroStatusSent = ""; // reset the zeroing status message sending to app
   setState(ST_WAIT_START);
   sendExerciseUpdate();
 }
@@ -165,38 +185,50 @@ void goGameOver(const char* reason) {
   sendGameOver(reason);
 }
 
-void finishRep(CurlType detected) {
-  unsigned long responseTime = millis() - stateEnteredAt;  // time sent on the rep
+// failReason is only used when no rep was detected: "timeout" or "grip_released"
+void finishRep(CurlType detected, const char* failReason) {
+  unsigned long responseTime = millis() - stateEnteredAt;  // time spent on the rep
   lastDetected = detected;
   lastCorrect = (detected == target);
-  if (lastCorrect) { 
+
+  const char* reason;
+  if (lastCorrect)                 reason = "correct";
+  else if (detected == CURL_NONE)  reason = failReason;
+  else                             reason = "wrong_curl";
+
+  if (lastCorrect) {
     score++;
-    // toneSuccess(); // audio to verify success
     feedbackLine = "Correct! +1";
-  }else {
+  } else {
     misses++;
-    // toneFail();
-    // feedbackLine = (detected == CURL_NONE) ? "Too slow!" : String("Missed: ") + curlName(detected);
-    if (detected == CURL_NONE) {
+    if (detected == CURL_NONE && strcmp(failReason, "grip_released") == 0) {
+      feedbackLine = "Keep holding the grip!";
+    } else if (detected == CURL_NONE) {
       feedbackLine = "Too slow!";
     } else {
       feedbackLine = String("Missed: ") + curlAction(detected);
     }
   }
   setState(ST_FEEDBACK);
-  sendUserResult(lastCorrect, responseTime);
+  sendUserResult(lastCorrect, responseTime, reason, detected);
+  Serial.print(">>> REP RESULT: "); Serial.println(reason);
   sendScoreUpdate();
 }
 
 void setup(){
-  appBegin();
-  String addr = appAddress();
-  tareBtn.begin();  // setting up the tare pin
   Serial.begin(115200);
   delay(500);
 
+  appBegin();
+  String addr = appAddress();
+  tareBtn.begin();  // setting up the tare pin
+
+  i2cBusRecover();                   // unstick the I2C bus if the sensor froze
   Wire.begin(PIN_SDA, PIN_SCL);      // BNO055 9-axis
-  // Wire1.begin(PIN_OLED_SDA, PIN_OLED_SCL);  // OLED
+  Wire.setClock(100000);             // standard I2C speed
+  Wire.setTimeOut(1000);             // give the BNO055 time to respond
+  delay(700);                        // BNO055 needs ~650 ms after power-up
+  // Wire1.begin(PIN_OLED_SDA, PIN_OLED_SCL);  // OLED for testing
 
   tareBtn.begin();
   pinMode(PIN_TOUCH, INPUT);
@@ -233,16 +265,7 @@ void loop() {
   bool draw = (now - lastDraw >= DRAW_MS);
   if (draw){
     lastDraw = now;
-  } 
-
-// OLED screen
-
-  // if (tareBtn.pressed()) {
-  //   // logic needed
-  //   //pressed = true;
-  // }
-
-  // printDebug(stateName(state), rep.angle);
+  }
 
   switch (state) {
     
@@ -255,60 +278,116 @@ void loop() {
     }
     break;
 
-    case ST_WAIT_START:
-      // if (draw) showWaitStart(curlAction(target), roundNum, score, misses);
-      // tare on button press, or automatically after the settle time
-      if (tareBtn.pressed() || now - stateEnteredAt > SETTLE_MS){
-        startRep();
-        setState(ST_IN_REP);
+    case ST_WAIT_START:{
+      // wait for the right grip AND the right handle position, held still
+      static unsigned long lastZeroCheck = 0;
+      if (now - lastZeroCheck < SAMPLE_MS){
+        break;
       }
-      break;
+      lastZeroCheck = now;
+
+      Vec3 g = imuGravity();
+      bool gripped  = gripReady(target);                          // right sensor(s) held
+      bool oriented = inStartOrientation(target, imuHandleRatio());
+      bool ready    = gripped && oriented;
+
+      if (!ready) {
+        zeroHoldStart = 0; // wrong grip or wrong position
+      } else if (zeroHoldStart == 0 || angleDeg(g, zeroHoldRefG) > ZERO_STILL_DEGREE) {
+        zeroHoldStart = now;  // start (or restart) the hold
+        zeroHoldRefG = g;
+      }
+
+      float progress = 0;
+      if (zeroHoldStart) {
+        progress = min(1.0f, (float)(now - zeroHoldStart) / ZERO_STILL_MS);
+      }
+      const char* status = !gripped  ? "wrong_grip"
+                         : !oriented ? "wrong_orientation"
+                         :             "holding";
+
+      // send to app when status changes, and progress 4 times a second
+      if (zeroStatusSent != status || now - lastZeroSend >= 250) {
+        sendZeroStatus(status, progress);
+        zeroStatusSent = status;
+        lastZeroSend = now;
+      }
+
+      // zeroed out: held long enough, or tare pressed while ready
+      if ((zeroHoldStart && now - zeroHoldStart >= ZERO_STILL_MS) || (tareBtn.pressed() && ready)) {
+        startRep();           // saves the position as 0
+        sendZeroVerified();
+        setState(ST_IN_REP);  // start the rep
+      }
+    break;
+    }
 
     case ST_IN_REP: {
       static unsigned long lastSample = 0;
+      static unsigned long lastProgress = 0;
       if (now - lastSample >= SAMPLE_MS) {
         lastSample = now;
+
+        // the grip must stay held for the whole rep
+        if (!gripHeld(target)) {
+          if (rep.gripLostAt == 0) rep.gripLostAt = now;
+          else if (now - rep.gripLostAt > GRIP_RELEASE_MS) {
+            finishRep(CURL_NONE, "grip_released");
+            break;
+          }
+        } else {
+          rep.gripLostAt = 0;
+        }
+
         CurlType detected = updateRep();
         if (detected != CURL_NONE) {
-          finishRep(detected);
+          finishRep(detected, "");
           break;
         }
         if (now - stateEnteredAt > REP_TIMEOUT_MS){
-          finishRep(CURL_NONE);
+          finishRep(CURL_NONE, "timeout");
           break;
         }
       }
 
-      if (draw) {
-        unsigned long elapsed = now - stateEnteredAt;
-        unsigned long secLeft = elapsed < REP_TIMEOUT_MS ? (REP_TIMEOUT_MS - elapsed) / 1000 : 0;
-        // showInRep(curlAction(target), rep.angle, rep.reachTop, secLeft);
+      // 5 times a second: show the rep in the Serial Monitor and the app
+      if (now - lastProgress >= 200) {
+        lastProgress = now;
+        Serial.print("REP angle: ");    
+        Serial.print(rep.angle, 1);
+        Serial.print(" max: ");         
+        Serial.print(rep.maxAngle, 1);
+        Serial.print(" reachedTop: ");  
+        Serial.print(rep.reachTop ? "yes" : "no");
+        Serial.print(" handle: ");      
+        Serial.print(imuHandleRatio(), 2);
+        Serial.print(" grip: ");        
+        Serial.print(touch1On() ? "1" : "-");
+        Serial.println(touch2On() ? "2" : "-");
+        sendRepProgress();
       }
+    break;
+    }
+    case ST_FEEDBACK:
+
+      if (now - stateEnteredAt > FEEDBACK_MS ) {
+        if (misses >= MAX_MISSES){
+          goGameOver("max_misses");
+        }
+        else {
+          nextMove();
+        }
+      }
+      break;  // only runs after the timer ends
+
+      case ST_GAME_OVER:
+        // if (draw) {
+        //   sendGameOver(reason);
+        // }
+        if (appStartRequested || tareBtn.pressed()) {
+          appStartRequested = false;
+          startNewGame();
+        }
       break;
     }
-
-      case ST_FEEDBACK:
-        if (draw) {
-          // showFeedback(feedbackLine, score, misses);
-        }
-        if (now - stateEnteredAt > FEEDBACK_MS ) {
-          if (misses >= MAX_MISSES){
-            goGameOver("max_misses");
-          }
-          else {
-            nextMove();
-          }
-        }
-        break;  // only runs after the timer ends
-
-        case ST_GAME_OVER:
-          // if (draw) {
-          //   sendGameOver(reason);
-          // }
-          if (appStartRequested || tareBtn.pressed()) {
-            appStartRequested = false;
-            startNewGame();
-          }
-          break;
-      }
-    }
+}

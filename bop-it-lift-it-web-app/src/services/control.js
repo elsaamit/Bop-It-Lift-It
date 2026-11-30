@@ -18,6 +18,9 @@ export const exercise = ref(null)
 export const finalScore = ref(0)
 export const sentMessageResult = ref(null) //message from vue to esp
 export const lastUserResult = ref(null) //did the user do it right
+export const zeroStatus = ref(null) // status, requiredOrientation, progress
+export const zeroVerified = ref(false) // true once the dumbell is zeroed and ready to start the game
+export const repProgress = ref(null) // live angle during rep
 
 //only need 3 states on web app
 function normalizeGameState(state){ 
@@ -25,7 +28,7 @@ function normalizeGameState(state){
 
         //case 1: idle
         case 'ST_IDLE':
-            return 'ST_IDLE'
+            return 'idle'
 
         //case 2: playing 
         case 'ST_WAIT_START':
@@ -35,7 +38,7 @@ function normalizeGameState(state){
         
         //case 3: game over
         case 'ST_GAME_OVER':
-            return 'ST_GAME_OVER'
+            return 'game_over'
         
         //unknown state; do not change
         default:
@@ -67,6 +70,7 @@ export function normalizeExercise(message) {
 // sent_message_result: success, message, request_id
 // game_over: final_score, reason
 // status_update: game_state, score, exercise
+// sendRepProgress: to verify that the sensors are engaged
 
 // exercise: object containing the exercise_id, curl_type, text, time_limit
 export function handleMessage(message){
@@ -86,6 +90,26 @@ export function handleMessage(message){
         case 'exercise_update':
             exercise.value = normalizeExercise(message)
             lastUserResult.value = null
+            zeroStatus.value = null
+            zeroVerified.value = false
+            break
+        
+        // esp32 reports how the zeroing is going
+        case 'zero_status':
+            zeroStatus.value = {
+                status: message.status,
+                requiredOrientation: message.required_orientation,
+                requiredGrip: message.required_grip,     // 'one' or 'both'
+                touch1: message.touch1,
+                touch2: message.touch2,
+                progress: message.progress
+            }
+            break
+
+        // dumbell is zeroed and ready to start the game
+        case 'zero_verified':
+            zeroVerified.value = true
+            zeroStatus.value = null
             break
 
         //update score
@@ -98,7 +122,9 @@ export function handleMessage(message){
             lastUserResult.value = {
                 exerciseId: message.exercise_id,
                 success: message.success,
-                responseTime: message.response_time
+                responseTime: message.response_time,
+                reason: message.reason,        // 'correct', 'wrong_curl', 'timeout', 'grip_released'
+                detected: message.detected
             }
             break
         
@@ -128,6 +154,22 @@ export function handleMessage(message){
             }
 
             exercise.value = normalizeExercise(message.exercise)
+            break
+        
+        //live movement during a rep
+        case 'rep_progress':
+            repProgress.value = {
+                angle: message.angle,
+                maxAngle: message.max_angle,
+                reachedTop: message.reached_top,
+                topAngle: message.top_angle,
+                gripOk: message.grip_ok
+            }
+            break
+
+        //curl passed the top angle
+        case 'rep_top_reached':
+            if (repProgress.value) repProgress.value = { ...repProgress.value, reachedTop: true }
             break
 
         default:
