@@ -38,7 +38,7 @@ function normalizeGameState(state){
         
         //case 3: game over
         case 'ST_GAME_OVER':
-            return 'game_over'
+            return 'idle'
         
         //unknown state; do not change
         default:
