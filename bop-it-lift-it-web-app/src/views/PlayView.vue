@@ -5,7 +5,7 @@
         <p class="connection">{{ connectionStatus === 'connected' ? 'Connected' : 'Connecting...' }}</p>
           </header>
 
-        <section v-if="gameState === 'ST_IDLE'" class="game-content">
+        <section v-if="gameState === 'idle'" class="game-content">
           <button @click="startGame" class="play-button"> START </button>
         </section>
            
@@ -127,7 +127,7 @@
         if (zeroStatus.value?.status === 'wrong_grip') {
           return zeroStatus.value.requiredGrip === 'both'
             ? { title: 'Grip both sensors', detail: 'Hold BOTH sensors' }
-            : { title: 'One-hand grip', detail: 'Hold sensor 1' }
+            : { title: 'Hold a strong grip', detail: 'Hold sensor 1' }
         }
         return { title: 'Wrong position', detail: `Turn the handle ${dir}` }
       case 'holding':
