@@ -15,7 +15,7 @@ This file is the main execution of the Lift-It Game
 Components:
 1. ES32-s3  
 2. BNO055 9-axis accelerometer
-3. # of capactative touch sensors
+3. 2 capactative touch sensors
 
 Start button is initation through the software
 */
@@ -73,6 +73,7 @@ struct Rep {
   float angle = 0, maxAngle = 0, maxHandle = 0;
   int samples = 0, twoHandSamples = 0;
   bool reachTop = false;
+  float startHandle = 0; // how vertical the bar was when zeroed
   unsigned long gripLostAt = 0;   // when the grip was let go (0 = holding)
 };
 Rep rep;
@@ -80,14 +81,19 @@ Rep rep;
 void startRep() {
   rep = Rep();
   rep.startG = imuGravity();
+  rep.startHandle = imuHandleRatio();
   rep.startedAt = millis();
 }
 
 CurlType completedRep(){
   float twoHandFrac = rep.samples ? (float)rep.twoHandSamples / rep.samples : 0;
-  if (twoHandFrac >= PREACHER_TOUCH_FRACTION) return CURL_PREACHER;
+  if (twoHandFrac >= PREACHER_TOUCH_FRACTION) return CURL_PREACHER; // both sensors
   // bicept curl (palms up) - the handle stays level, rotating around its axis)
   // hammer curl (palms are perpendicular to the floor) - the handle turns vertical motion up
+  if (rep.startHandle >= ZERO_VERTICAL_MIN) {
+    return CURL_HAMMER;
+  }
+  
   if (rep.maxHandle >= HAMMER_RATIO){
     return CURL_HAMMER;
   }
@@ -141,9 +147,9 @@ void resetGame() {
 // when the dumbell is in the right orientation the curls will start
 bool inStartOrientation(CurlType c, float handleRatio) {
   if (c == CURL_HAMMER) {
-    return handleRatio >= ZERO_VERTICAL_MIN;
+    return handleRatio >= ZERO_VERTICAL_MIN;  // close to the desired measured hammer start
   }
-    return handleRatio <= ZERO_HORIZONTAL_MAX;
+    return handleRatio <= ZERO_HORIZONTAL_MAX; // bicep + preacher = horizontal position
 }
 
 void nextMove() {
@@ -279,6 +285,21 @@ void loop() {
       bool gripped  = gripReady(target);                          // right sensor(s) held
       bool oriented = inStartOrientation(target, imuHandleRatio());
       bool ready    = gripped && oriented;
+
+      // static unsigned long lastOrientPrint = 0;
+      // if (now - lastOrientPrint > 500) {
+      //   lastOrientPrint = now;
+      //   Serial.print("ZERO check | target: ");  
+      //   Serial.print(curlAction(target));
+      //   Serial.print("  handle: ");             
+            // Serial.print(imuHandleRatio(), 2);
+      //   Serial.print("  hammer error: ");       
+          // Serial.print(hammerStartError(), 0);
+      //   Serial.print(" deg  oriented: ");       
+      //Serial.println(oriented ? "YES" : "no");
+      //   Serial.print(" touch1: "); Serial.println(touch1On() ? "ON" : "off");
+      //   Serial.print(" touch2: "); Serial.println(touch2On() ? "ON" : "off");
+      // }
 
       if (!ready) {
         zeroHoldStart = 0; // wrong grip or wrong position
