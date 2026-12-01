@@ -29,7 +29,9 @@ const unsigned long SAMPLE_MS      = 30;   // 100 Hz sensor loop (BNO055 fusion 
 const unsigned long DRAW_MS         =  30; //  refresh rate
 const int MAX_MISSES = 3;
 
-// CONNECTION TO THE WEB APP: WIFI LINK
+// CONNECTION TO OTA - wireless upload (12/1)
+// const char* const OTA_HOST = "ESP32-LIFT-IT";
+// const char* const OTA_PASS = "liftit-ota"; // arduino ide asks for this when uploading
 
 // const char* const WIFI_SSID = "Sira’s iPhone Pro";  // mobile(maximize compatability) OR mobile hotspot on laptop to configure to 
 const char* const WIFI_SSID = "Sira\xE2\x80\x99s iPhone Pro";
@@ -109,5 +111,8 @@ inline float angleDeg(const Vec3& a, const Vec3& b) {
   c = constrain(c, -1.0f, 1.0f);
   return acosf(c) * 180.0f / PI;
 }
+
+const Vec3 HAMMER_START_G = { 0.00f, 9.69f, -1.45f };
+const float HAMMER_START_TOL_DEG = 5.0f; // tolerance for correct position
 
 #endif // configurations_h
