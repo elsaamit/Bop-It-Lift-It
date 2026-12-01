@@ -7,6 +7,7 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h> 
 #include <Adafruit_SSD1306.h>
+// #include <ArduinoOTA.h> // for wireless upload (12/1)
 
 
 //  BNO055 direct connection not using adafruit
@@ -17,7 +18,20 @@ unsigned long imuFailedReads = 0;    // how many reads have failed (for debuggin
 
 //  sensor axis runs along the dumbbell handle: 0 = x, 1 = y, 2 = z.
 // hammer - vertical.
-const int HANDLE_AXIS = 0; // figure out hhow to make it z for hammer
+const int HANDLE_AXIS = 1; // figure out how to make it for hammer
+
+// void otaBegin() {
+//   ArduinoOTA.setHostname(OTA_HOST);
+//   ArduinoOTA.setPassword(OTA_PASS);
+//   ArduinoOTA.onStart([]() { Serial.println("OTA: upload starting"); });
+//   ArduinoOTA.onEnd([]() { Serial.println("\nOTA: done, restarting"); });
+//   ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
+//     Serial.printf("OTA: %u%%\r", done * 100 / total);
+//   });
+//   ArduinoOTA.onError([](ota_error_t error) { Serial.printf("OTA: error[%u]: ", error); });
+//   ArduinoOTA.begin();
+//   Serial.print("OTA ready as "); Serial.println(OTA_HOST);
+// }
 
 bool imuReadBytes(uint8_t reg, uint8_t* buf, uint8_t n) {
   Wire.beginTransmission(imuAddr);
@@ -116,6 +130,10 @@ float imuHandleRatio() {
   if (m < 0.1f) return 0;
   float along = (HANDLE_AXIS == 0) ? g.x : (HANDLE_AXIS == 1) ? g.y : g.z;
   return fabs(along) / m;
+}
+
+float hammerStartError() {
+  return angleDeg(lastGravity, HAMMER_START_G);
 }
 
 //  touch sensors 
@@ -377,6 +395,7 @@ void appBegin() {
   WebSockets.begin(WS_HOST, WS_PORT, "/");
   WebSockets.onEvent(onWsEvent);
   WebSockets.setReconnectInterval(200); // retry every 2 seconds if the server isnt up
+  WebSockets.enableHeartbeat(15000, 3000, 2);
   Serial.print("Server: ");
   Serial.println(appAddress());
 }
