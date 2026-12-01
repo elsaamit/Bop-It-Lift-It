@@ -177,7 +177,7 @@ server.on('connection', (socket) => {
       console.log('ESP32 disconnected')
     } else {
       console.log('web app disconnected')
-      clearTimeout(resultTime)
+      // clearTimeout(resultTime)
     }
     apps.delete(socket)
   })
