@@ -139,7 +139,7 @@ export function handleMessage(message){
             break
 
         //game has ended
-        case 'ST_GAME_OVER':
+        case 'game_over':
             gameState.value = 'ST_GAME_OVER'
             finalScore.value = message.final_score
             score.value = message.final_score
