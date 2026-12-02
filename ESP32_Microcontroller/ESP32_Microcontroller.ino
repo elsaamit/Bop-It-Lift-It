@@ -89,7 +89,7 @@ CurlType completedRep(){
   float twoHandFrac = rep.samples ? (float)rep.twoHandSamples / rep.samples : 0;
   if (twoHandFrac >= PREACHER_TOUCH_FRACTION) return CURL_PREACHER; // both sensors
   // bicept curl (palms up) - the handle stays level, rotating around its axis)
-  // hammer curl (palms are perpendicular to the floor) - the handle turns vertical motion up
+  // hammer curl (hands are perpendicular to the floor) - the handle turns vertical motion up
   if (rep.startHandle >= ZERO_VERTICAL_MIN) {
     return CURL_HAMMER;
   }

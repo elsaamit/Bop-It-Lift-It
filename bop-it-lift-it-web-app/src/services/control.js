@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import bicepCurl from '@/assets/bicep.gif'
 import hammerCurl from '@/assets/hammer.gif'
 import preacherCurl from '@/assets/preacher.png'
-
+import {playSound} from './soundeffects.js' 
 //images/gifs for each exercise
 const exerciseImages = {
     bicep: bicepCurl,
@@ -92,6 +92,7 @@ export function handleMessage(message){
             lastUserResult.value = null
             zeroStatus.value = null
             zeroVerified.value = false
+            playSound(message.curl_type) // bicep, hammer, or preacher
             break
         
         // esp32 reports how the zeroing is going
@@ -126,6 +127,13 @@ export function handleMessage(message){
                 reason: message.reason,        // 'correct', 'wrong_curl', 'timeout', 'grip_released'
                 detected: message.detected
             }
+            if (message.success) {
+                playSound('success')
+            } else if(message.reason == 'grip_released') {
+                playSound('grip')
+            } else {
+                playSound('fail')
+            }
             break
         
 
@@ -144,6 +152,7 @@ export function handleMessage(message){
             finalScore.value = message.final_score
             score.value = message.final_score
             exercise.value = null
+            playSound('gameOver')
             break
 
         //ESP has reported game status

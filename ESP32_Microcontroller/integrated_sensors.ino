@@ -157,11 +157,6 @@ bool gripHeld(CurlType c) {
   return touch1On();
 }
 
-// Sounds (Josh's voice??)
-
-// void toneSuccess() { Serial.println(">>> SUCCESS"); }
-// void toneFail()    { Serial.println(">>> FAIL"); }
-
 ///////////////////////// WEB APP INTEGRATION /////////////////////////////////////////////
 // Message format matches the app team's test server (server.cjs) and control.js
 

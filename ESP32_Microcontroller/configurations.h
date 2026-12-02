@@ -47,7 +47,7 @@ const unsigned long ZERO_STILL_MS = 1000;  // hold still for this long to tare t
 
 // bicep & hammer: hold touch sensor 1 only | preacher: hold both sensors
 const bool TOUCH_ACTIVE_HIGH = true;          //read HIGH when touched
-const unsigned long GRIP_RELEASE_MS = 500;    // letting go longer than this during a rep = miss
+const unsigned long GRIP_RELEASE_MS = 750;    // letting go longer than this during a rep = miss
 
 //  Shared types 
 enum CurlType  { CURL_NONE, CURL_BICEP, CURL_HAMMER, CURL_PREACHER };
@@ -65,10 +65,14 @@ inline const char* curlAction(CurlType c) {
 // the text shown in the app for each move
 inline const char* curlPrompt(CurlType c) {
   switch (c) {
-    case CURL_BICEP:    return "Bicep curl!";
-    case CURL_HAMMER:   return "Hammer curl!";
-    case CURL_PREACHER: return "Preacher curl!";
-    default:            return "";
+    case CURL_BICEP:    
+      return "Bicep curl!";
+    case CURL_HAMMER:   
+      return "Hammer curl!";
+    case CURL_PREACHER: 
+      return "Preacher curl!";
+    default:            
+      return "";
   }
 }
 // future note: only zero out in the first move?
@@ -84,11 +88,16 @@ inline const char* requiredGrip(CurlType c) {
 
 inline const char* stateName(GameState s) {
   switch (s) {
-    case ST_IDLE:       return "IDLE";
-    case ST_WAIT_START: return "WAIT_START"; // duplicate? (look at integrated_sensors.ino to match web app structure)
-    case ST_IN_REP:     return "IN_REP";
-    case ST_FEEDBACK:   return "FEEDBACK";
-    case ST_GAME_OVER:  return "GAME_OVER";
+    case ST_IDLE:       
+      return "IDLE";
+    case ST_WAIT_START: 
+      return "WAIT_START"; 
+    case ST_IN_REP:     
+      return "IN_REP";
+    case ST_FEEDBACK:   
+      return "FEEDBACK";
+    case ST_GAME_OVER:  
+      return "GAME_OVER";
   }
   return "UNKNOWN";
 }
